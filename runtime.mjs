@@ -18,6 +18,8 @@ function discoveredModel(value) {
   const id = nonemptyString(value.model) ? value.model : nonemptyString(value.id) ? value.id : undefined;
   if (!id) return;
   const model = { id, name: nonemptyString(value.displayName) ? value.displayName : id };
+  const fast = Array.isArray(value.serviceTiers) && value.serviceTiers.find(tier => tier?.id === 'priority');
+  if (fast) model.fastTier = { description: typeof fast.description === 'string' ? fast.description : '' };
   if (typeof value.description === 'string') model.description = value.description;
   if (Array.isArray(value.inputModalities) && value.inputModalities.every(nonemptyString)) {
     model.inputModalities = [...new Set(value.inputModalities)];

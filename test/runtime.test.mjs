@@ -36,3 +36,15 @@ test('execution capabilities use discovered metadata, not bundled model guess', 
   assert.deepEqual(entry.input_modalities, ['text']); assert.equal(entry.shell_type, 'disabled');
   assert.throws(() => constructIsolatedCatalog(catalog, 'actual', { id: 'wrong' }), /does not match/);
 });
+
+test('discovery only exposes Fast when the CLI advertises the priority tier', async () => {
+  const f = fixture([{ data: [
+    { model: 'fast', serviceTiers: [{ id: 'priority', description: '1.5x speed' }] },
+    { model: 'plain', serviceTiers: [{ id: 'default' }] },
+    { model: 'unknown', serviceTiers: {} },
+  ] }]);
+  const models = await f.runtime.discoverModels();
+  assert.deepEqual(models[0].fastTier, { description: '1.5x speed' });
+  assert.equal(models[1].fastTier, undefined);
+  assert.equal(models[2].fastTier, undefined);
+});

@@ -80,7 +80,7 @@ async function withPanel(handler, inspect, { strict = false, enabled = true, set
   };
   let plugin;
   vm.runInNewContext(source, {
-    window: { __ModuleLoader__: { load: def => { plugin = def.factory(name => { assert.equal(name, 'react'); return React; }); } } },
+    window: { __ModuleLoader__: { load: def => { plugin = def.factory(name => { if (name === '@deepseek-ai/dsh-client-ui-primitives') return {}; assert.equal(name, 'react'); return React; }); } } },
     AbortController,
     setTimeout: () => { ++calls.timers; throw new Error('Account UI must not schedule polling'); },
     setInterval: () => { ++calls.timers; throw new Error('Account UI must not schedule polling'); },

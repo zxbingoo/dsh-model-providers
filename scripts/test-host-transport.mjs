@@ -35,6 +35,8 @@ const results = [];
 
 async function registrationCase(order) {
   const root = new Context();
+  root.provide('sessions', {});
+  root.provide('sessionProjections', { register: async () => ({}) });
   let routes = new Map();
   const carriers = [];
   let connection, entry, web, wire, registration, phase = 'initial';
