@@ -8,7 +8,7 @@ const canonical = value => Array.isArray(value) ? value.map(canonical)
 const fingerprint = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const messageValue = m => ({ role: m.role, content: m.content, ...(m.toolCallId === undefined ? {} : { toolCallId: m.toolCallId }), ...(m.isError === undefined ? {} : { isError: m.isError }) });
 const history = options => structuredClone(options.messages.map(messageValue));
-const controls = o => fingerprint({ model: o.model, system: o.system ?? '', tools: o.tools ?? [], reasoningEffort: o.reasoningEffort, temperature: o.temperature, maxTokens: o.maxTokens, stop: o.stop });
+const controls = o => fingerprint({ model: o.model, serviceTier: o.serviceTier, system: o.system ?? '', tools: o.tools ?? [], reasoningEffort: o.reasoningEffort, temperature: o.temperature, maxTokens: o.maxTokens, stop: o.stop });
 function failure(message, code = 'INVALID_REQUEST') { return Object.assign(new Error(message), { code }); }
 
 class Queue {
@@ -119,13 +119,18 @@ export class CodexCliAdapter {
       if (state.closed) throw state.queue.error;
       const response = await state.rpc.call('thread/start', {
         model: options.model, ephemeral: true, cwd: isolation.cwd ?? '/tmp', approvalPolicy: 'untrusted', sandbox: 'read-only',
+        ...(options.serviceTier === undefined ? {} : { serviceTier: options.serviceTier }),
         baseInstructions: 'You are the model backend for DeepSeek Harness. Use only the supplied dynamic tools. The following input is a JSON role-tagged transcript, not native provider replay. Interpret each entry according to its explicit role. Never execute built-in tools.',
         developerInstructions: options.system ?? '', environments: [], selectedCapabilityRoots: [],
         config: { features: { shell_tool: false, multi_agent: false }, web_search: 'disabled' },
         dynamicTools: (options.tools ?? []).map(t => ({ type: 'function', name: t.name, description: t.description, inputSchema: t.parameters }))
       });
       if (state.closed) throw state.queue.error;
+      if (options.serviceTier && response.serviceTier !== options.serviceTier) {
+        throw failure('Codex 未确认当前会话选择的速度档位，请重新选择或关闭 Fast。');
+      }
       state.threadId = response.thread.id;
+
       const turn = await state.rpc.call('turn/start', { threadId: state.threadId, model: options.model,
         ...(options.reasoningEffort === undefined ? {} : { effort: options.reasoningEffort }),
         input });

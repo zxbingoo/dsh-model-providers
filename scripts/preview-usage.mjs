@@ -92,7 +92,7 @@ async function renderScenario(scenario) {
     } } },
   };
   vm.runInNewContext(source, {
-    window: { __ModuleLoader__: { load: definition => { plugin = definition.factory(name => { assert.equal(name, 'react'); return React; }); } } },
+    window: { __ModuleLoader__: { load: definition => { plugin = definition.factory(name => { if (name === '@deepseek-ai/dsh-client-ui-primitives') return {}; assert.equal(name, 'react'); return React; }); } } },
     AbortController,
     setTimeout: () => { throw new Error('Preview account polling is forbidden'); },
     setInterval: () => { throw new Error('Preview account polling is forbidden'); },

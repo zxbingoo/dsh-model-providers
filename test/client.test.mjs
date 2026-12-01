@@ -87,3 +87,58 @@ test('sidebar panel reads persistent settings, saves switch/model and sets Harne
     globalThis.window = old.window; globalThis.document = old.document; globalThis.IS_REACT_ACT_ENVIRONMENT = old.flag;
   }
 });
+
+test('the model-menu slot shows a native switch for Fast models and saves the current session', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
+  const old = { window: globalThis.window, document: globalThis.document, flag: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let plugin, slot;
+  const writes = [];
+  const Switch = ({ label, checked, disabled, onChange }) => React.createElement('button', {
+    role: 'switch', 'aria-label': label, 'aria-checked': checked, disabled, onClick: () => onChange(!checked),
+  });
+  vm.runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
+    AbortController,
+    window: { __ModuleLoader__: { load(definition) { plugin = definition.factory(name => name === 'react' ? React : { Switch }); } } },
+  });
+  plugin.apply({
+    slots: {
+      inject: (_name, register) => register(),
+      register: (options, component) => { if (options.id === 'codex-fast') slot = component; },
+    },
+    connection: { rpc: { call: async (_channel, method, payload) => {
+      if (method === 'status') return { ok: true, value: { models: [
+        { id: 'terra', fastTier: { description: '1.5x speed' } }, { id: 'standard' },
+      ] } };
+      assert.equal(method, 'setFast');
+      writes.push({ ...payload });
+      return { ok: true };
+    } } },
+  });
+  const root = createRoot(document.getElementById('root'));
+  const render = (model, enabled = false, locked = false) => {
+    const snapshot = { current: { provider: 'codex-cli', model } };
+    return act(async () => {
+      root.render(React.createElement(slot, {
+        sessionId: 'session-a', directory: { subscribe: () => () => {}, getSnapshot: () => snapshot },
+        useProjection: key => { assert.equal(key, 'codexFastMode'); return enabled; },
+        locked, reportFailure: assert.fail,
+      }));
+    });
+  };
+  try {
+    await render('standard');
+    assert.equal(document.querySelector('[role=switch]'), null);
+    await render('terra');
+    const control = document.querySelector('[role=switch]');
+    assert.equal(control.getAttribute('aria-label'), 'Fast · 1.5×');
+    await act(async () => control.click());
+    assert.deepEqual(writes, [{ sessionId: 'session-a', model: 'terra', enabled: true }]);
+    await render('terra', true, true);
+    assert.equal(control.getAttribute('aria-checked'), 'true');
+    assert.equal(control.disabled, true);
+  } finally {
+    await act(async () => root.unmount()); dom.window.close();
+    globalThis.window = old.window; globalThis.document = old.document; globalThis.IS_REACT_ACT_ENVIRONMENT = old.flag;
+  }
+});

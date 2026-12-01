@@ -2,6 +2,37 @@ window.__ModuleLoader__.load({
   id: 'dsh-model-providers',
   factory(require) {
     const React = require('react');
+    const { Switch } = require('@deepseek-ai/dsh-client-ui-primitives');
+    const fastToggleCss = `
+.hccl-fast-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.hccl-fast-row .hccl-fast-switch { position: static; }
+.hccl-fast-switch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--dsw-radius-md);
+}
+.hccl-fast-row:has(.hccl-fast-switch:focus-visible) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+@media (hover: hover) {
+  .hccl-fast-row:has(.hccl-fast-switch:not(:disabled)):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+`;
     const h = React.createElement;
     const PANEL = 'harness-codex-cli-link';
     // Each provider owns its configuration component. Future adapters (e.g. Claude)
@@ -174,8 +205,42 @@ window.__ModuleLoader__.load({
     }
     return {
       name: PANEL,
-      inject: ['slots', 'remote', 'remote.settings', 'remote.session', 'connection'],
+      inject: ['slots', 'remote', 'remote.settings', 'remote.session', 'connection', 'modelDirectories'],
       apply(ctx) {
+        function FastToggle({ sessionId, directory, locked, reportFailure, useProjection }) {
+          const current = React.useSyncExternalStore(fn => directory.subscribe(fn), () => directory.getSnapshot()).current;
+          const enabled = useProjection('codexFastMode');
+          const [entry, setEntry] = React.useState(null);
+          const [pending, setPending] = React.useState(false);
+          const model = current?.provider === 'codex-cli' ? current.model : null;
+          React.useEffect(() => {
+            if (!model) return;
+            const abort = new AbortController();
+            ctx.connection.rpc.call('/' + PANEL, 'status', {}, abort.signal).then(result => {
+              if (abort.signal.aborted) return;
+              setEntry(result.ok ? result.value.models.find(m => m.id === model) : null);
+            }).catch(() => {});
+            return () => abort.abort();
+          }, [model]);
+          if (!model || entry?.id !== model || !entry.fastTier || typeof enabled !== 'boolean') return null;
+          const multiplier = entry.fastTier.description.match(/(\d+(?:\.\d+)?)x\s+speed/i)?.[1];
+          const label = 'Fast' + (multiplier ? ' · ' + multiplier + '×' : '');
+          async function change(nextEnabled) {
+            setPending(true);
+            try {
+              const result = await ctx.connection.rpc.call('/' + PANEL, 'setFast', { sessionId, model, enabled: nextEnabled });
+              if (!result.ok) reportFailure(result.error.message);
+            } catch { reportFailure('无法保存当前会话的 Fast 档位。'); }
+            finally { setPending(false); }
+          }
+          return h('div', { className: 'hccl-fast-row', title: '仅当前会话；Fast 使用更多额度' },
+            h('style', null, fastToggleCss),
+            h('span', null, label),
+            h(Switch, { className: 'hccl-fast-switch', label, checked: enabled, disabled: locked || pending, onChange: change }));
+        }
+        ctx.slots.inject('conversation.input.model.options', () =>
+          ctx.slots.register({ name: 'conversation.input.model.options', id: 'codex-fast',
+            inject: sessionId => ({ directory: ctx.modelDirectories.directoryFor(sessionId).store }) }, FastToggle));
         function AccountUsage() {
           const [snapshot, setSnapshot] = React.useState(null);
           const [state, setState] = React.useState('idle');

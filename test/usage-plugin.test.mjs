@@ -6,6 +6,7 @@ import { CodexRpc } from '../rpc.mjs';
 test('plugin mounts the owner-only account endpoint without starting account reads at apply', async () => {
   let handler; const disposers = [];
   const ctx = {
+    sessionProjections: { register: async () => ({}) },
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     effect(fn) { const dispose = fn(); if (typeof dispose === 'function') disposers.push(dispose); },
     on() {},
@@ -20,7 +21,7 @@ test('plugin mounts the owner-only account endpoint without starting account rea
       }
     },
   };
-  apply(ctx, { enabled: false });
+  await apply(ctx, { enabled: false });
   try {
     assert.equal(typeof handler, 'function');
     assert.equal((await handler('accountUsage', {})).error.code, 'codex/forbidden');

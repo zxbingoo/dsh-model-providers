@@ -82,6 +82,8 @@ Providers → 模型 Tab 以一行只读数据展示当前所选模型的**上�
 
 认证和上游 provider 均使用 CLI 当前配置。插件不自行 OAuth，不读取或复制登录 token，不强制使用特定上游 provider，也不修改 Codex 配置。
 
+在会话的模型菜单中，支持 Fast 档位的 Codex 模型会显示 **Fast** 开关及 CLI 公布的倍率。开关默认关闭，仅对当前会话的后续对话请求生效。开启 Fast 会增加额度消耗。
+
 ## 限制与安全边界
 
 - 支持文本和图片输入，未实现 Claude 接入，也不宣称支持全部 Responses API 能力。
